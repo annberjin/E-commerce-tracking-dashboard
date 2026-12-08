@@ -1,10 +1,10 @@
-Verification of release tag v2.0.0 (commit b56429daa8a23f1c6585ad738f4c4bf910699bd4), 2026-12-04 21:56 UTC
+Verification of release tag v2.0.0 (commit 3c1e8b165d00e596fcf93ca618e995506d42f5ed), 2026-12-08 23:53 UTC
 Python 3.13.18, DuckDB 2.0.1
 
 == bash build/build_database.sh annberjin E-commerce-tracking-dashboard v2.0.0 verify_v200 --source . ==
 START tag=v2.0.0 database=verify_v200
 MySQL server=8.4.13; client=mysql  Ver 8.4.13 for Linux on x86_64 (MySQL Community Server - GPL)
-Verified tag=v2.0.0 commit=b56429daa8a23f1c6585ad738f4c4bf910699bd4
+Verified tag=v2.0.0 commit=3c1e8b165d00e596fcf93ca618e995506d42f5ed
 START database/00_create_database.sql
 PASS database/00_create_database.sql
 START database/01_schema/010_reference_tables.sql
@@ -33,20 +33,20 @@ PASS database/03_security/010_grants.sql
 START database/04_seed/010_reference_data.sql
 PASS database/04_seed/010_reference_data.sql
 START database/04_seed/020_sample_data.sql
-1	2026-12-05 05:57:03.821837
+1	2026-12-09 07:54:08.099802
 2	NULL
 3	NULL
 4	NULL
 5	NULL
-2	2026-12-05 05:57:03.833773
+2	2026-12-09 07:54:08.107183
 1	NULL
 2	NULL
 3	NULL
 0	20	0	1	NULL
 0	20	0	2	NULL
 0	3	0	3	warning:low_stock
-3	2026-12-05 05:57:03.850623
-4	2026-12-05 05:57:03.851856
+3	2026-12-09 07:54:08.116863
+4	2026-12-09 07:54:08.117436
 1	55.00	PENDING	0	NULL
 1	PENDING	READY_TO_SHIP	MARK_READY	NULL
 1	READY_TO_SHIP	SHIPPED	DISPATCH	NULL
@@ -69,16 +69,16 @@ START database/05_validation/030_smoke_tests.sql
 2	SHIPPED	40.00
 3	PLOW	Cable	ELECTRONICS	3	3
 2026-12	2	95.00	43.50
-2026-12-04 21:57:03.856293	OrderHeader	1	StatusCode	NULL	PENDING	4	BUILD
-2026-12-04 21:57:03.862373	OrderHeader	1	StatusCode	PENDING	READY_TO_SHIP	2	BUILD
-2026-12-04 21:57:03.866900	Shipment	1	Carrier	NULL	UPS	2	BUILD
-2026-12-04 21:57:03.866900	Shipment	1	TrackingNumber	NULL	DEMO-001	2	BUILD
-2026-12-04 21:57:03.866900	OrderHeader	1	StatusCode	READY_TO_SHIP	SHIPPED	2	BUILD
+2026-12-08 23:54:08.121139	OrderHeader	1	StatusCode	NULL	PENDING	4	BUILD
+2026-12-08 23:54:08.126104	OrderHeader	1	StatusCode	PENDING	READY_TO_SHIP	2	BUILD
+2026-12-08 23:54:08.131071	Shipment	1	Carrier	NULL	UPS	2	BUILD
+2026-12-08 23:54:08.131071	Shipment	1	TrackingNumber	NULL	DEMO-001	2	BUILD
+2026-12-08 23:54:08.131071	OrderHeader	1	StatusCode	READY_TO_SHIP	SHIPPED	2	BUILD
 1	SIMPLE	OrderHeader	NULL	ref	uq_orderheader_submissionreference,ix_order_customer_time	ix_order_customer_time	4	const	1	100.00	Backward index scan
 Smoke tests passed
 PASS database/05_validation/030_smoke_tests.sql
 BUILD SUCCEEDED; application database user=verify_v200_app; role=verify_v200_app_runtime; warehouse user=verify_v200_etl
-Log file: /tmp/work/buildruns/20261204T215651Z-fcfc1524/build.log
+Log file: /tmp/work/buildruns/20261208T235356Z-a74eca79/build.log
 
 == python3 tests/test_database.py --disposable-db verify_v200 ==
 PASS Fresh seed: five accounts, two shipped orders, $95
@@ -177,7 +177,7 @@ PASS T-65 every live row matches its open history version
 PASS T-65 the LAG grid and the pointer grid agree
 PASS Final required-child and shipment consistency
 PASS Final stock reconciliation: adjustments minus units on orders that were not cancelled
-96 checks passed on MySQL 8.4.13 at 2026-12-04 21:57 UTC
+96 checks passed on MySQL 8.4.13 at 2026-12-08 23:54 UTC
 (exit status 0)
 
 == python3 tests/test_app.py --disposable-db verify_v200 ==
@@ -251,7 +251,7 @@ PASS T-08 a signed-out cookie cannot be replayed
 PASS T-75 pages send a strict content security policy and framing protection
 PASS T-75 API responses are never cached
 PASS T-75 the session cookie is HttpOnly and SameSite
-70 application checks passed against verify_v200 at 2026-12-04 21:57 UTC
+70 application checks passed against verify_v200 at 2026-12-08 23:54 UTC
 (exit status 0)
 
 == python3 tests/test_warehouse.py --disposable-db verify_v200 ==
@@ -277,7 +277,7 @@ PASS T-87 every report query runs against the read-only reporting database
 PASS T-87 DuckDB stores each fact column compressed (columnar storage)
 PASS T-88 the warehouse account cannot read accounts or sessions, change data, or run procedures
 PASS T-89 the Power BI pull prints every report with its data-as-of time and saves the evidence file
-22 warehouse checks passed against verify_v200 at 2026-12-04 21:57 UTC
+22 warehouse checks passed against verify_v200 at 2026-12-08 23:54 UTC
 (exit status 0)
 
 == python3 tests/test_build.py --source . --tag v2.0.0 --disposable-db verify_v200 ==
@@ -293,8 +293,8 @@ PASS T-48 traversal manifest
 PASS T-48 missing script
 PASS T-48 broken generator stops the build before any change
 PASS T-48 SQL failure stops build with diagnostic
-Partial failed build retained for inspection: bt_0e3551b554eb
+Partial failed build retained for inspection: bt_27fe9c59d102
 PASS T-48 initial setup failure logged
-Partial failed build retained for inspection: bt_b5e4cbe1ee9e
+Partial failed build retained for inspection: bt_4422f550a4b2
 13 build safety checks passed
 (exit status 0)
