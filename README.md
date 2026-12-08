@@ -18,7 +18,7 @@ Database and web dashboard for managing e-commerce orders, inventory, shipments,
 
 ## Requirements
 
-Use Linux or Windows with WSL, Bash, Git, Python 3.12, and MySQL 8.4 server and clients (`mysql`, `mysqldump`). The build account needs permission to create databases, objects, accounts, roles and grants, and to assign routine definers. Use a local development server with `innodb_flush_log_at_trx_commit=1` and `sync_binlog=1` when binary logging is enabled.
+Use Linux or Windows with WSL, Bash, Git, Python 3.12 or newer, and MySQL 8.4 server and clients (`mysql`, `mysqldump`). On Debian or Ubuntu, install MySQL 8.4 from MySQL's APT repository (the `mysql-apt-config` package, choosing `mysql-8.4-lts`), because the distributions' own MySQL packages are MariaDB or an older MySQL, which the build refuses; Python's `venv` module is in the `python3-venv` package there. If the MySQL root account can only sign in through `sudo mysql`, give it a password so the build can connect over TCP. The build account needs permission to create databases, objects, accounts, roles and grants, and to assign routine definers. Use a local development server with `innodb_flush_log_at_trx_commit=1` and `sync_binlog=1` when binary logging is enabled.
 
 ```bash
 python3 -m venv .venv
