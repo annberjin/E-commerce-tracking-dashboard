@@ -1,10 +1,10 @@
-Verification of release tag v2.0.0 (commit d4e9002af71d9064cdcbdaf6bcb324d690f2983a), 2026-12-09 13:21 UTC
+Verification of release tag v2.0.0 (commit 6d3c445f79c8d877508183717c1cac8af4133ef4), 2026-12-09 17:03 UTC
 Python 3.13.18, DuckDB 2.0.1
 
 == bash build/build_database.sh annberjin E-commerce-tracking-dashboard v2.0.0 verify_spa --source . ==
 START tag=v2.0.0 database=verify_spa
 MySQL server=8.4.13; client=mysql  Ver 8.4.13 for Linux on x86_64 (MySQL Community Server - GPL)
-Verified tag=v2.0.0 commit=d4e9002af71d9064cdcbdaf6bcb324d690f2983a
+Verified tag=v2.0.0 commit=6d3c445f79c8d877508183717c1cac8af4133ef4
 START database/00_create_database.sql
 PASS database/00_create_database.sql
 START database/01_schema/010_reference_tables.sql
@@ -33,20 +33,20 @@ PASS database/03_security/010_grants.sql
 START database/04_seed/010_reference_data.sql
 PASS database/04_seed/010_reference_data.sql
 START database/04_seed/020_sample_data.sql
-1	2026-12-09 21:21:43.558523
+1	2026-12-10 01:03:21.890362
 2	NULL
 3	NULL
 4	NULL
 5	NULL
-2	2026-12-09 21:21:43.570817
+2	2026-12-10 01:03:21.912222
 1	NULL
 2	NULL
 3	NULL
 0	20	0	1	NULL
 0	20	0	2	NULL
 0	3	0	3	warning:low_stock
-3	2026-12-09 21:21:43.586408
-4	2026-12-09 21:21:43.587575
+3	2026-12-10 01:03:21.939911
+4	2026-12-10 01:03:21.940893
 1	55.00	PENDING	0	NULL
 1	PENDING	READY_TO_SHIP	MARK_READY	NULL
 1	READY_TO_SHIP	SHIPPED	DISPATCH	NULL
@@ -69,16 +69,16 @@ START database/05_validation/030_smoke_tests.sql
 2	SHIPPED	40.00
 3	PLOW	Cable	ELECTRONICS	3	3
 2026-12	2	95.00	43.50
-2026-12-09 13:21:43.590941	OrderHeader	1	StatusCode	NULL	PENDING	4	BUILD
-2026-12-09 13:21:43.596165	OrderHeader	1	StatusCode	PENDING	READY_TO_SHIP	2	BUILD
-2026-12-09 13:21:43.600238	Shipment	1	Carrier	NULL	UPS	2	BUILD
-2026-12-09 13:21:43.600238	Shipment	1	TrackingNumber	NULL	DEMO-001	2	BUILD
-2026-12-09 13:21:43.600238	OrderHeader	1	StatusCode	READY_TO_SHIP	SHIPPED	2	BUILD
+2026-12-09 17:03:21.948135	OrderHeader	1	StatusCode	NULL	PENDING	4	BUILD
+2026-12-09 17:03:21.958771	OrderHeader	1	StatusCode	PENDING	READY_TO_SHIP	2	BUILD
+2026-12-09 17:03:21.963868	Shipment	1	Carrier	NULL	UPS	2	BUILD
+2026-12-09 17:03:21.963868	Shipment	1	TrackingNumber	NULL	DEMO-001	2	BUILD
+2026-12-09 17:03:21.963868	OrderHeader	1	StatusCode	READY_TO_SHIP	SHIPPED	2	BUILD
 1	SIMPLE	OrderHeader	NULL	ref	uq_orderheader_submissionreference,ix_order_customer_time	ix_order_customer_time	4	const	1	100.00	Backward index scan
 Smoke tests passed
 PASS database/05_validation/030_smoke_tests.sql
 BUILD SUCCEEDED; application database user=verify_spa_app; role=verify_spa_app_runtime; warehouse user=verify_spa_etl
-Log file: /tmp/work/buildruns/20261209T132130Z-d69f3ce7/build.log
+Log file: /tmp/work/buildruns/20261209T170307Z-2c623f8b/build.log
 
 == python3 tests/test_database.py --disposable-db verify_spa ==
 PASS Fresh seed: five accounts, two shipped orders, $95
@@ -177,7 +177,7 @@ PASS T-65 every live row matches its open history version
 PASS T-65 the LAG grid and the pointer grid agree
 PASS Final required-child and shipment consistency
 PASS Final stock reconciliation: adjustments minus units on orders that were not cancelled
-96 checks passed on MySQL 8.4.13 at 2026-12-09 13:21 UTC
+96 checks passed on MySQL 8.4.13 at 2026-12-09 17:03 UTC
 (exit status 0)
 
 == python3 tests/test_app.py --disposable-db verify_spa ==
@@ -233,6 +233,8 @@ PASS T-49 staff cannot open the audit trail
 PASS T-68 keyset pages join up with no gap or duplicate
 PASS T-68 a malformed page cursor is refused
 PASS T-69 the row count matches SQL and is then served from the short cache
+PASS T-95 a sort chosen by the user pages in SQL order with no gap or duplicate, and the answer names it
+PASS T-95 a sort outside the grid's list is refused: an orders column without an index, made-up text, and a staff-only column for a customer
 PASS T-46 SQL-like and wildcard filter text is matched literally
 PASS T-46 a non-numeric number filter and a filter outside the whitelist are refused
 PASS T-46 a page size, page number or number filter that is not plain digits is refused, not a server error
@@ -251,7 +253,7 @@ PASS T-08 a signed-out cookie cannot be replayed
 PASS T-75 pages send a strict content security policy and framing protection
 PASS T-75 API responses are never cached
 PASS T-75 the session cookie is HttpOnly and SameSite
-70 application checks passed against verify_spa at 2026-12-09 13:21 UTC
+72 application checks passed against verify_spa at 2026-12-09 17:03 UTC
 (exit status 0)
 
 == python3 tests/test_warehouse.py --disposable-db verify_spa ==
@@ -277,7 +279,7 @@ PASS T-87 every report query runs against the read-only reporting database
 PASS T-87 DuckDB stores each fact column compressed (columnar storage)
 PASS T-88 the warehouse account cannot read accounts or sessions, change data, or run procedures
 PASS T-89 the Power BI pull prints every report with its data-as-of time and saves the evidence file
-22 warehouse checks passed against verify_spa at 2026-12-09 13:21 UTC
+22 warehouse checks passed against verify_spa at 2026-12-09 17:03 UTC
 (exit status 0)
 
 == python3 tests/test_build.py --source . --tag v2.0.0 --disposable-db verify_spa ==
@@ -293,8 +295,8 @@ PASS T-48 traversal manifest
 PASS T-48 missing script
 PASS T-48 broken generator stops the build before any change
 PASS T-48 SQL failure stops build with diagnostic
-Partial failed build retained for inspection: bt_0de0a4d0be96
+Partial failed build retained for inspection: bt_de4027cfff3b
 PASS T-48 initial setup failure logged
-Partial failed build retained for inspection: bt_719e42b78fd5
+Partial failed build retained for inspection: bt_baaf53d75622
 13 build safety checks passed
 (exit status 0)
