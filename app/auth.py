@@ -106,7 +106,7 @@ def requires(asset_type, *names):
             if user is None:
                 if _wants_json():
                     return jsonify(current_app.extensions['meta'].error('unauthenticated') | {'outcome': 'error'}), 401
-                return redirect(url_for('pages.login', next=request.path))
+                return redirect(url_for('pages.login', next=request.full_path.rstrip('?')))
             if not any(user.can(asset_type, name) for name in names):
                 record_denial(request.path, None, 'forbidden')
                 abort(403)
@@ -121,6 +121,6 @@ def signed_in(view):
         if current_user() is None:
             if _wants_json():
                 return jsonify(current_app.extensions['meta'].error('unauthenticated') | {'outcome': 'error'}), 401
-            return redirect(url_for('pages.login', next=request.path))
+            return redirect(url_for('pages.login', next=request.full_path.rstrip('?')))
         return view(*args, **kwargs)
     return wrapper

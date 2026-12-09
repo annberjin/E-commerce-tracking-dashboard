@@ -2,12 +2,15 @@
 
     flask --app app run            (development server)
     python3 -m app                 (the same, on http://127.0.0.1:5000)
+
+The web interface is a single-page application built from web/ (npm run build); this service sends
+its files and answers its JSON API.
 """
 from datetime import timedelta
 import logging
 import uuid
 
-from flask import Flask, g, jsonify, render_template, request
+from flask import Flask, g, jsonify, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from .config import Settings
@@ -15,14 +18,11 @@ from .db import Database, DatabaseError
 from .grids import CountCache
 from .metadata import Metadata
 
-# Page headings for the error classes in ErrorCatalog; the message itself comes from the catalog row.
-HEADINGS = {'WARNING': 'Completed with a note', 'RETRYABLE': 'Please try again', 'REJECTED': 'Request not completed',
-            'CRITICAL': 'Something went wrong'}
-
 
 def create_app(settings=None):
     settings = settings or Settings()
-    app = Flask(__name__)
+    # The built web interface is the static folder, served from the site root (/assets/..., /theme.js).
+    app = Flask(__name__, static_folder=settings.web_dir, static_url_path='')
     app.config.update(
         SECRET_KEY=settings.secret_key,
         SESSION_COOKIE_HTTPONLY=True,
@@ -58,7 +58,8 @@ def create_app(settings=None):
 
     @app.after_request
     def security_headers(response):
-        response.headers['Content-Security-Policy'] = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        scripts = ' '.join(["'self'", *g.get('script_hashes', [])])  # the page's own inline scripts, by hash
+        response.headers['Content-Security-Policy'] = (f"default-src 'self'; script-src {scripts}; style-src 'self'; img-src 'self' data:; "
                                                        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
@@ -73,8 +74,9 @@ def create_app(settings=None):
             app.logger.error('operation %s failed with %s (%s)', request.path, code, g.get('context'))
         if request.path.startswith('/api/'):
             return jsonify({'outcome': 'error', **info, 'reference': g.get('context')}), status or info['status']
-        title = HEADINGS.get(info['class'], 'Request not completed')
-        return render_template('error.html', title=title, info=info, reference=g.get('context')), status or info['status']
+        # A page address gets the application with the error's status; the application then asks the API
+        # and shows the same catalog message in place.
+        return pages.shell(status or info['status'])
 
     @app.errorhandler(DatabaseError)
     def database_error(exc):

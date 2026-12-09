@@ -5,10 +5,12 @@ import json
 import re
 
 from flask import Blueprint, current_app, g, jsonify, request, session
+from flask_wtf.csrf import generate_csrf
 
-from .auth import current_user, record_denial, requires, signed_in
+from .auth import current_user, record_denial, requires, sign_in, sign_out, signed_in
 from .db import DatabaseError
 from .grids import GRIDS, GridError
+from .pages import menu
 
 bp = Blueprint('api', __name__, url_prefix='/api')
 NAME = re.compile(r'^[A-Z][A-Z0-9_]{0,39}$')
@@ -83,14 +85,41 @@ def parse_day(text):
         return None
 
 
-# --- Who am I, lookups, forms ---------------------------------------------------------------------
+# --- Signing in, who am I, lookups, forms ----------------------------------------------------------
+
+@bp.get('/csrf')
+def csrf():
+    """The token every change must carry in its X-CSRFToken header, for a browser that is not signed in yet."""
+    return ok(csrf_token=generate_csrf())
+
+
+@bp.post('/login')
+def login():
+    data = body()
+    user = sign_in(str(data.get('login') or ''), str(data.get('password') or ''))
+    if user is None:
+        info = meta().error('unauthenticated')
+        return jsonify({'outcome': 'error', **info, 'message': 'The login name or password is not correct, or the account is inactive.',
+                        'reference': g.context}), 401
+    # Signing in starts a fresh session, so the browser needs the token that belongs to it.
+    items = menu(user)
+    return ok(home=items[0]['url'] if items else None, csrf_token=generate_csrf())
+
+
+@bp.post('/logout')
+def logout():
+    sign_out()
+    return ok()
+
 
 @bp.get('/me')
 @signed_in
 def me():
     user = current_user()
+    items = menu(user)
     return ok(account_id=user.account_id, login=user.login, name=user.name, role=user.role, role_name=user.role_name,
-              is_customer=user.is_customer, entitlements=sorted('%s:%s' % e for e in user.entitlements))
+              is_customer=user.is_customer, entitlements=sorted('%s:%s' % e for e in user.entitlements),
+              navigation=items, home=items[0]['url'] if items else None, csrf_token=generate_csrf())
 
 
 @bp.get('/indicators/<name>')

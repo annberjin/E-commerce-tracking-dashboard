@@ -9,7 +9,7 @@ from collections import namedtuple
 from datetime import datetime, time as day_start, timedelta
 import time
 
-from flask import Blueprint, g, jsonify, render_template, session
+from flask import Blueprint, g, jsonify, session
 
 from .api import AUDIT_RECORD_SQL, MONTHLY_SALES_SQL, PLACED_SQL, body, db, invalid, meta, ok, plain
 from .auth import current_user, requires
@@ -79,12 +79,6 @@ WRITES = [
     ('Set a product price directly', 'UPDATE Product SET CurrentUnitPrice = 0.01 WHERE ProductID = %s'),
     ("Delete a product's history directly", 'DELETE FROM ProductHistory WHERE ProductID = %s'),
 ]
-
-
-@bp.get('/control')
-@requires('SCREEN', 'CONTROL')
-def page():
-    return render_template('control.html', title='Control')
 
 
 @bp.get('/api/control')

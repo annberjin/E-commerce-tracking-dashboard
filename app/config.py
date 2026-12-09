@@ -24,6 +24,8 @@ class Settings:
         self.etl_user = env.get('DB_ETL_USER', self.db_name + '_etl')
         self.etl_password = env.get('DB_ETL_PASSWORD', '')
         self.log_file = env.get('APP_LOG_FILE', os.path.join(os.path.dirname(os.path.dirname(__file__)), 'app.log'))
+        # The built single-page application (npm run build in web/).
+        self.web_dir = env.get('WEB_DIR', os.path.join(os.path.dirname(os.path.dirname(__file__)), 'web', 'build', 'client'))
 
     def connection_settings(self, user=None, password=None):
         settings = dict(host=self.db_host, port=self.db_port, database=self.db_name,
