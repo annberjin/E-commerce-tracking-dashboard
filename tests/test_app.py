@@ -365,6 +365,23 @@ def main():
         status2, again = staff.get('/api/grids/orders/count', status='SHIPPED')
         check('T-69 the row count matches SQL and is then served from the short cache',
               counted['count'] == one("SELECT COUNT(*) FROM OrderHeader WHERE StatusCode='SHIPPED'") and not counted['cached'] and again['cached'])
+        # A sort chosen from a column header: the cursor follows that order, ending with the unique key.
+        expected = [r[0] for r in sql('SELECT p.ProductID FROM Product p JOIN Inventory i ON i.ProductID=p.ProductID '
+                                      'ORDER BY p.CurrentUnitPrice DESC, p.ProductID DESC')]
+        seen, cursor = [], None
+        for _ in range(40):
+            params = {'sort': '-price', 'limit': 3} | ({'after': cursor} if cursor else {})
+            status, data = staff.get('/api/grids/products/rows', **params)
+            seen += [r['product_id'] for r in data['rows']]
+            cursor = data['next']
+            if not cursor:
+                break
+        check('T-95 a sort chosen by the user pages in SQL order with no gap or duplicate, and the answer names it',
+              seen == expected[:len(seen)] and len(seen) == min(len(expected), 120) and len(set(seen)) == len(seen) and data['sort'] == '-price')
+        answers = [staff.get('/api/grids/orders/rows', sort='-value')[0], staff.get('/api/grids/products/rows', sort='price; DROP TABLE Product')[0],
+                   customer.get('/api/grids/products/rows', sort='cost')[0]]
+        check('T-95 a sort outside the grid\'s list is refused: an orders column without an index, made-up text, and a staff-only column for a customer',
+              answers == [400, 400, 400])
         status, data = staff.get('/api/grids/orders/rows', customer="' OR '1'='1")
         status2, data2 = staff.get('/api/grids/orders/rows', customer='%')
         check('T-46 SQL-like and wildcard filter text is matched literally', status == status2 == 200 and data['rows'] == [] and data2['rows'] == [])
