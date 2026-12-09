@@ -1,0 +1,9 @@
+.DS_Store
+.env
+/node_modules/
+
+# React Router
+/.react-router/
+# The built interface (build/client) is committed with its source, so the server needs only Python.
+# The server half of the build is used only while building the page, and is not kept.
+/build/server/

@@ -1,0 +1,1 @@
+import{D as e}from"./utils-CPgUHTxw.js";import{r as t}from"./session--7U6N11w.js";async function n({request:n}){let r=await t(n);throw e(r.home??`/login`)}export{n as clientLoader};

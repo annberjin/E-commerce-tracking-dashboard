@@ -1,0 +1,1 @@
+import{r as e}from"./data-grid-C4Z0gKFc.js";import{n as t}from"./session--7U6N11w.js";async function n({request:n}){return await t(n,`SCREEN:REJECTED_OPERATIONS`),await e(`rejected`,Object.fromEntries(new URL(n.url).searchParams)),null}export{n as clientLoader};
