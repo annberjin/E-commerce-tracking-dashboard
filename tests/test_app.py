@@ -12,7 +12,6 @@ from datetime import datetime, timezone
 import getpass
 import os
 from pathlib import Path
-import re
 import secrets
 import sys
 import tempfile
@@ -28,27 +27,19 @@ ADMIN, STAFF, STAFF2, CUSTOMER, CUSTOMER2 = 1, 2, 3, 4, 5
 
 
 class Browser:
-    """One person's browser: a cookie jar plus the CSRF token of the last page it loaded."""
+    """One person's browser: a cookie jar plus the CSRF token its session was given, as the web interface keeps it."""
 
     def __init__(self, app):
         self.client = app.test_client()
         self.csrf = None
         self.landed = None
 
-    def page(self, path):
-        response = self.client.get(path, follow_redirects=True)
-        found = re.search(r'name="csrf-token" content="([^"]+)"', response.get_data(as_text=True))
-        if found:
-            self.csrf = found.group(1)
-        self.landed = response.request.path
-        return response
-
     def sign_in(self, login, password):
-        form = self.client.get('/login').get_data(as_text=True)
-        token = re.search(r'name="csrf_token" value="([^"]+)"', form).group(1)
-        response = self.client.post('/login', data={'login': login, 'password': password, 'csrf_token': token})
-        if response.status_code == 302:
-            self.page(response.headers['Location'])  # sign-in starts a fresh session, so take its new token
+        self.csrf = self.client.get('/api/csrf').get_json()['csrf_token']
+        response = self.client.post('/api/login', json={'login': login, 'password': password}, headers={'X-CSRFToken': self.csrf})
+        if response.status_code == 200:
+            data = response.get_json()
+            self.csrf, self.landed = data['csrf_token'], data['home']  # sign-in starts a fresh session with a new token
         return response
 
     def get(self, path, **params):
@@ -130,8 +121,8 @@ def main():
         # --- Entitlements are rows ----------------------------------------------------------------------
         check('T-67 the signed-in role carries its entitlements from RoleEntitlement',
               'SCREEN:DASHBOARD' in me['entitlements'] and 'SCREEN:ACCOUNTS' not in me['entitlements'])
-        menu = staff.page('/dashboard').get_data(as_text=True)
-        check('T-67 the menu lists only entitled screens', 'href="/products"' in menu and 'href="/accounts"' not in menu)
+        menu = [item['url'] for item in me['navigation']]
+        check('T-67 the menu lists only entitled screens', '/products' in menu and '/accounts' not in menu)
         response = staff.client.get('/accounts')
         check('T-67 an unentitled page is refused and the refusal is recorded',
               response.status_code == 403 and one("SELECT OperationName FROM RejectedOperation WHERE AccountID=%s "
@@ -425,7 +416,7 @@ def main():
         check('T-08 deactivation ends a page that is already open', status == 200 and status2 == 401)
         admin.post('/api/accounts/%d' % CUSTOMER2, dict(edit, customer_name=account['CustomerName']))
         cookie = staff.client.get_cookie('session').value
-        staff.client.post('/logout', data={'csrf_token': staff.csrf})
+        staff.post('/api/logout')
         staff.client.set_cookie('session', cookie)
         status, _ = staff.get('/api/me')
         check('T-08 a signed-out cookie cannot be replayed', status == 401)
@@ -438,10 +429,7 @@ def main():
               "script-src 'self'" in policy and "frame-ancestors 'none'" in policy and page.headers.get('X-Frame-Options') == 'DENY'
               and page.headers.get('X-Content-Type-Options') == 'nosniff')
         check('T-75 API responses are never cached', response.headers.get('Cache-Control') == 'no-store')
-        login_cookie = Browser(app)
-        form = login_cookie.client.get('/login').get_data(as_text=True)
-        token = re.search(r'name="csrf_token" value="([^"]+)"', form).group(1)
-        response = login_cookie.client.post('/login', data={'login': 'admin', 'password': site_password, 'csrf_token': token})
+        response = Browser(app).sign_in('admin', site_password)
         cookie_header = response.headers.get('Set-Cookie', '')
         check('T-75 the session cookie is HttpOnly and SameSite', 'HttpOnly' in cookie_header and 'SameSite=Lax' in cookie_header)
         print(f'{passed} application checks passed against {db} at ' + datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))
