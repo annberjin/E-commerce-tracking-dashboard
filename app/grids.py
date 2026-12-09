@@ -288,7 +288,7 @@ GRIDS = {
          Column('threshold', 'Low-stock threshold', 'i.LowStockThreshold', 'int', staff_only=True),
          Column('low_stock', 'Low stock', '(p.IsActive=1 AND i.AvailableQuantity<=i.LowStockThreshold)', 'flag', staff_only=True),
          Column('active', 'Active', 'p.IsActive', 'flag', staff_only=True)],  # customers only see active products
-        [('p.ProductCode', 'ASC', 'code')],
+        [('p.ProductID', 'ASC', 'product_id')],
         [Filter('category', 'Category', 'p.CategoryCode', 'select', 'PRODUCT_CATEGORY'),
          Filter('name', 'Name starts with', 'p.ProductName', 'text_prefix'),
          Filter('code', 'Code starts with', 'p.ProductCode', 'text_prefix'),

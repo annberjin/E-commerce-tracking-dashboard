@@ -240,16 +240,15 @@ def main():
     sellable = [p for p in catalogue if p['active']]
     product_picker = Picker(sellable, [p['popularity'] for p in sellable], rng)
 
-    # Orders, generated day by day in time order.
+    # Orders, generated in time order and numbered in that order, as a live system numbers them.
     first_order = scalar('SELECT MAX(OrderID) FROM OrderHeader') + 1
     carrier_picker = Picker(CARRIERS, [c[1] for c in CARRIERS], rng)
     headers, lines, shipments, events = [], [], [], []
     span = (now - start).total_seconds()
     for day, count in daily_counts(start, now, args.orders, rng):
-        for _ in range(count):
+        for when in sorted(submitted_time(day, now, rng) for _ in range(count)):
             order = first_order + len(headers)
             customer = customer_picker.pick()
-            when = submitted_time(day, now, rng)
             age_hours = (now - when).total_seconds() / 3600.0
             # Prices and costs were about six percent lower at the start of the period.
             drift = Decimal(str(1 - 0.06 * (1 - (when - start).total_seconds() / span)))
