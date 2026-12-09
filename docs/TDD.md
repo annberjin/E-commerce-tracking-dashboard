@@ -8,7 +8,7 @@
 | Prepared by | Bernardo Xie He & Henry Zhou |
 | Course | 01:198:437:01 |
 | Date | December 9, 2026 |
-| Version | 1.8 |
+| Version | 1.9 |
 | Requirements baseline | [FRD v1.10](FRD.md) |
 | Repository | https://github.com/annberjin/E-commerce-tracking-dashboard |
 
@@ -57,7 +57,7 @@ All routes below use the authenticated session except sign-in. The database reso
 | `GET /api/csrf`; `POST /api/login`; `POST /api/logout` | Anyone; anyone; signed-in user | The CSRF token for a browser that is not signed in yet. Sign-in verifies the password hash, opens a database session, and answers with the new session's CSRF token and the role's first screen; sign-out closes the session. |
 | `GET /api/me` | Signed-in user | The person, role, entitlements, and menu resolved by the database, with the session's CSRF token. |
 | `GET /api/indicators/{name}`; `GET /api/forms/{code}` | Signed-in user | One generic endpoint for every coded list (from `v_lookup`); the fields and rules of a form (from `FormField`). |
-| `GET /api/grids/{key}`, `/rows`, `/count` | The grid's screens | Grid definition (columns and allowed filters for the role); one page of rows (keyset cursor, or page number for the audit grid); the count for the same filters, cached briefly. Grids: orders, products, accounts, audit, rejected. |
+| `GET /api/grids/{key}`, `/rows`, `/count` | The grid's screens | Grid definition (columns, allowed filters, and sortable columns for the role); one page of rows in the chosen or default sort (keyset cursor, or page number for the audit grid); the count for the same filters, cached briefly. Grids: orders, products, accounts, audit, rejected. |
 | `GET /api/dashboard` | Staff/Administrator | RQ-05 for one UTC day. |
 | `GET /api/orders/{id}`; `POST /api/orders` | Customer: owned; Staff/Administrator: all; Customer submits | RQ-01 detail with the actions the role may take; order submission as before. |
 | `POST /api/orders/{id}/actions/{action}` | Staff (and customers for actions the workflow allows them) | Mark ready, dispatch, cancel, correct tracking, or any action added to `WorkflowTransition`, with the inputs its form defines. |
@@ -539,7 +539,7 @@ The line aggregation occurs before any join to audit history, so multiple lines 
 
 The validation query for missing required children uses `NOT EXISTS`, such as finding an OrderHeader with no OrderLine.
 
-Grids are whitelists in `app/grids.py`: the server builds the WHERE clause only from the filters a grid defines, binds every value, and matches text prefixes literally. Scrolling grids use keyset paging: the next page starts after the sort key of the last row the browser holds, so page 2,000 costs the same as page 1 (1.5 ms against 211 ms with OFFSET). The audit grid is a search screen with numbered pages and a depth cap. Counts are a separate request, cached for 30 seconds. The browser keeps the rows it has loaded but draws only those in view, so a long scroll stays as light as the first screen, and it asks for the next page before the last loaded row comes into view.
+Grids are whitelists in `app/grids.py`: the server builds the WHERE clause only from the filters a grid defines, binds every value, and matches text prefixes literally. Scrolling grids use keyset paging: the next page starts after the sort key of the last row the browser holds, so page 2,000 costs the same as page 1 (1.5 ms against 211 ms with OFFSET). Users sort by pressing a column header, once for one direction and again for the other. Each grid lists the columns it can be sorted by, and the server refuses any other. Every sort ends with the grid's unique key, so pages stay well defined, and a new sort starts a new cursor. The orders grid lists only order number and submission time, the two columns with an index, because any other column would mean sorting every matching order for every page. The small product and account grids sort by any column, and rejected operations by time or ID. The audit grid is a search screen with numbered pages and a depth cap. Counts are a separate request, cached for 30 seconds. The browser keeps the rows it has loaded but draws only those in view, so a long scroll stays as light as the first screen, and it asks for the next page before the last loaded row comes into view.
 
 ### 11.1 Performance and growth
 
@@ -617,7 +617,7 @@ The lookup tries the exact code, then the prefix before the colon, then `unexpec
 
 Use a disposable database with fictional accounts for each role, including two customers/staff, active/inactive products, boundary stock levels, all order statuses, and dispatches at date/month boundaries. The $55 order contains two $20 units and one $15 unit; another shipped order worth $40 gives $95 total.
 
-Results for version 1.7 are in `docs/evidence/test-results.txt`: a fresh build of the release tag followed by the database (96 checks), application (70), warehouse (22), and build (13) suites in `tests/`. Each PASS line there is the actual result of the test with that ID; the SQL, procedure calls, and HTTP requests it ran are in the named suite. The performance study (T-50) is in `docs/evidence/performance-study.md`. Server crash recovery (T-44) and backup restoration (T-45) need control of the MySQL server, so they run on their own (`tests/test_crash_recovery.py`, `tests/test_backup_restore.py`); their results are in `docs/evidence/crash-recovery.txt` and `docs/evidence/backup-restore.txt`. Part one's results are in `docs/evidence/database-verification.txt`. Record setup, SQL/HTTP action, expected/actual result, pass/fail, and query/log evidence for every test and parameter variant. Use an isolated identity for constraint tests and the actual runtime identity for permission tests. Inject failures only in the disposable environment.
+Results for version 1.9 are in `docs/evidence/test-results.txt`: a fresh build of the release tag followed by the database (96 checks), application (72), warehouse (22), and build (13) suites in `tests/`. Each PASS line there is the actual result of the test with that ID; the SQL, procedure calls, and HTTP requests it ran are in the named suite. The performance study (T-50) is in `docs/evidence/performance-study.md`. Server crash recovery (T-44) and backup restoration (T-45) need control of the MySQL server, so they run on their own (`tests/test_crash_recovery.py`, `tests/test_backup_restore.py`); their results are in `docs/evidence/crash-recovery.txt` and `docs/evidence/backup-restore.txt`. Part one's results are in `docs/evidence/database-verification.txt`. Record setup, SQL/HTTP action, expected/actual result, pass/fail, and query/log evidence for every test and parameter variant. Use an isolated identity for constraint tests and the actual runtime identity for permission tests. Inject failures only in the disposable environment.
 
 | Test | FRD acceptance | Action | Expected result |
 | --- | --- | --- | --- |
@@ -715,6 +715,7 @@ Results for version 1.7 are in `docs/evidence/test-results.txt`: a fresh build o
 | T-92 | AC-21 | Run the direct writes. | Both refused by MySQL with error 1142; the price and the history rows unchanged. |
 | T-93 | AC-21 | Call the workflow procedure as the administrator for a pending order. | Refused with `forbidden`; the order still PENDING; the attempt in RejectedOperation with the request's reference. |
 | T-94 | AC-07, AC-14 | Add a column to an audited table on a built database, and run the history table generator twice. | The history table, its triggers, and the audit views gain the column; the second run finds nothing to do; the recorded versions are kept, and the next change records the new column. |
+| T-95 | AC-16 | Page through the products grid sorted by price, highest first, three rows at a time; ask for an orders sort without an index, made-up sort text, and a staff-only sort as a customer. | Pages join with no gap or duplicate in SQL order and name the sort; the three requests refused with 400. |
 
 ## 14. Requirement traceability
 
@@ -740,7 +741,7 @@ Results for version 1.7 are in `docs/evidence/test-results.txt`: a fresh build o
 | FR-19, FR-20 | InnoDB durability, locks, saved references/history | Crash recovery; availability and uncertain-result handling. | T-32, T-43, T-44. |
 | FR-21 | Backup/restore process and grants | Section 12.3; separate protected copy and verification. | T-45. |
 | FR-22 | Dashboard endpoint, orders grid | RQ-05; figures link to filtered grids. | T-78; dashboard screenshots. |
-| FR-23 | `app/grids.py`, grid endpoints | Whitelisted filters, keyset paging, cached counts, server-side customer scope. | T-30, T-46, T-68 through T-70. |
+| FR-23 | `app/grids.py`, grid endpoints | Whitelisted filters and sorts, keyset paging, cached counts, server-side customer scope. | T-30, T-46, T-68 through T-70, T-95. |
 | FR-24 | IndicatorValue, FormField, v_lookup, form validation | Section 4.3; same rules in browser, backend, and database. | T-55, T-56, T-59, T-71, T-72, T-79. |
 | FR-25 | WorkflowTransition, sp_order_action, status guard trigger | Section 4.3; choke point and trigger. | T-58, T-60, T-61, T-73. |
 | FR-26 | `warehouse/sweep.py`, warehouse tables | Section 11.2. | T-80 through T-86, T-88, T-90. |
@@ -765,5 +766,6 @@ The final demonstration uses the same test IDs. The executed results, build log,
 | 1.6 | December 2, 2026 | The remaining planned tests are automated (T-06, T-16, T-21, T-38, T-40, T-43, T-47), and T-25 now checks that the dispatch time comes from the database clock. The low-stock list is sorted as RQ-02 says, and a connection lost in the middle of a change now answers `unconfirmed`, as Section 12.4 describes. |
 | 1.7 | December 4, 2026 | An upgrade in place: test T-94 and a demo step add a column to a populated database, and the history table generator brings its history table along (Section 9.5). Orders to a country without a state list are accepted, and malformed grid requests are refused with 400. Corrections to the relational schema, the audited metadata tables, the RQ-01 timeline, the error-class exceptions (Section 12.4), and the traceability matrix. |
 | 1.8 | December 9, 2026 | The interface is rebuilt as a React single-page application (Sections 3, 4, 4.2, 4.3, 11, and 12.2): Flask sends its built files after the same page checks, sign-in and sign-out are JSON requests, and grids draw only the rows in view. The tests are the same; the application tests sign in through the JSON API. |
+| 1.9 | December 9, 2026 | Grids sort by a column header, from a list of columns each grid allows (Sections 4.2 and 11); test T-95. Typed filters apply after a short pause. The products grid lists products by ID, and the data generator numbers orders in the order they were placed. |
 
 Responses to the professor's midterm questions are in [MidtermFeedback.md](MidtermFeedback.md).
