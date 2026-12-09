@@ -1,1 +1,0 @@
-import{n as e,s as t}from"./session--7U6N11w.js";import{t as n}from"./query-client-CDFoeaet.js";async function r({request:r}){return await e(r,`SCREEN:DASHBOARD`),await n.query(t(new URL(r.url).searchParams.get(`date`))),null}export{r as clientLoader};

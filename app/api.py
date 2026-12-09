@@ -178,7 +178,7 @@ def grid_count(key):
     if grid is None:
         return jsonify(meta().error('forbidden') | {'outcome': 'error'}), 403
     user = current_user()
-    args = {k: v for k, v in request.args.to_dict().items() if k not in ('after', 'page', 'limit')}
+    args = {k: v for k, v in request.args.to_dict().items() if k not in ('after', 'page', 'limit', 'sort')}
     cache_key = (key, user.account_id if user.is_customer else 'staff', tuple(sorted(args.items())))
     try:
         cap = 10000 if grid.paging == 'offset' else None

@@ -1,1 +1,0 @@
-import{_ as e,n as t,p as n}from"./session--7U6N11w.js";import{t as r}from"./query-client-CDFoeaet.js";async function i({request:i,params:a}){await t(i,`SCREEN:ORDER_DETAIL`);let o=await r.query(e(Number(a.orderId)));return await Promise.all([r.query(n(`COUNTRY`,!0)),o.order.Region?r.query(n(`REGION_${o.order.Country}`,!0)):null]),null}export{i as clientLoader};

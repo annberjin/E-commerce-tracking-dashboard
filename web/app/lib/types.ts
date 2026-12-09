@@ -75,6 +75,8 @@ export interface GridDefinition {
   page_size: number
   columns: GridColumn[]
   filters: GridFilter[]
+  // Column keys the user may sort by; the server refuses any other sort.
+  sortable: string[]
 }
 
 export type GridRow = Record<string, string | number | null>
@@ -85,6 +87,8 @@ export interface GridPage {
   elapsed_ms: number
   next?: string | null
   page?: number
+  // Keyset grids: the sort in effect, as "key" or "-key" (descending).
+  sort?: string
 }
 
 export interface GridCount {

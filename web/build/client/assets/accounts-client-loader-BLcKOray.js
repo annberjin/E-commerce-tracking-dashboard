@@ -1,0 +1,1 @@
+import{n as e,r as t}from"./data-grid-CwfBTu7T.js";import{n}from"./session-CzHTZEOr.js";async function r({request:r}){return await n(r,`SCREEN:ACCOUNTS`),await t(`accounts`,e(new URL(r.url).searchParams)),null}export{r as clientLoader};

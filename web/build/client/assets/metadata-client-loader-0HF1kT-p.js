@@ -1,1 +1,0 @@
-import{h as e,n as t}from"./session--7U6N11w.js";import{t as n}from"./query-client-CDFoeaet.js";async function r({request:r}){return await t(r,`SCREEN:METADATA`),await n.query(e),null}export{r as clientLoader};

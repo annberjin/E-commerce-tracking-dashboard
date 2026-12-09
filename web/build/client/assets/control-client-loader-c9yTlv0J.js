@@ -1,1 +1,0 @@
-import{n as e,o as t}from"./session--7U6N11w.js";import{t as n}from"./query-client-CDFoeaet.js";async function r({request:r}){return await e(r,`SCREEN:CONTROL`),await n.query(t),null}export{r as clientLoader};

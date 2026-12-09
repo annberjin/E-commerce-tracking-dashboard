@@ -1,8 +1,9 @@
 // A generic server-paged grid. The filter bar and the columns come from the grid definition the server
 // sends, and combo boxes from the generic lookup endpoint. Rows arrive one page at a time: keyset grids
 // fetch the next page as the user scrolls near the bottom, numbered grids page by number. The row count
-// is a separate request, so the rows never wait for it.
-import { WarningCircleIcon } from "@phosphor-icons/react"
+// is a separate request, so the rows never wait for it. Column headers the server lists as sortable sort
+// the grid; the sort lives in the address with the filters.
+import { ArrowDownIcon, ArrowUpIcon, CaretUpDownIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { keepPreviousData, useInfiniteQuery, useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { cn } from "cn"
@@ -56,6 +57,11 @@ export function cleanFilters(filters: Filters) {
   return Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ""))
 }
 
+// The same filters in any key order give the same text.
+function filtersKey(filters: Filters) {
+  return JSON.stringify(Object.entries(filters).sort())
+}
+
 // For route loaders: the definition, the first page, and the lists the filter bar and the cells need.
 // The count is started but not awaited. A refused definition fails the page; rows that cannot load
 // (a malformed filter in the address, say) are shown as the grid's own error, under the filters.
@@ -91,32 +97,58 @@ export function DataGrid({ gridKey, filters, onFiltersChange, onRowSelect, isSel
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <GridFilters key={filterKey} grid={grid} filters={filters} onApply={(next) => onFiltersChange(cleanFilters(next))} />
-      {grid.paging === "keyset" ? <KeysetRows {...table} filters={filters} /> : <NumberedRows key={filterKey} {...table} filters={filters} />}
+      <GridFilters grid={grid} filters={filters} onApply={(next) => onFiltersChange(cleanFilters(next))} />
+      {grid.paging === "keyset" ? (
+        <KeysetRows {...table} filters={filters} onSort={(sort) => onFiltersChange({ ...filters, sort })} />
+      ) : (
+        <NumberedRows key={filterKey} {...table} filters={filters} />
+      )}
     </div>
   )
 }
 
 // --- Filter bar --------------------------------------------------------------------------------------
 
+// Typed values apply once typing pauses this long (or at once with Enter); lists, check boxes and dates
+// apply as soon as they change.
+const TYPING_PAUSE_MS = 400
+
 function GridFilters({ grid, filters, onApply }: { grid: GridDefinition; filters: Filters; onApply: (filters: Filters) => void }) {
   const [draft, setDraft] = useState<Filters>(filters)
+  // The filters this bar last sent, and how many times the address changed to something else (a menu
+  // link, Back, a column header). Such a change shows its filters in the boxes and drops a typed value
+  // still waiting to be sent; the bar's own change leaves alone whatever is being typed.
+  const [sent, setSent] = useState(() => filtersKey(filters))
+  const [resets, setResets] = useState(0)
+  if (filtersKey(filters) !== sent) {
+    setSent(filtersKey(filters))
+    setDraft(filters)
+    setResets(resets + 1)
+  }
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    const pending = timer
+    return () => window.clearTimeout(pending.current)
+  }, [resets])
+  const apply = (next: Filters, wait = 0) => {
+    setDraft(next)
+    window.clearTimeout(timer.current)
+    const send = () => {
+      const key = filtersKey(cleanFilters(next))
+      if (key === sent) return
+      setSent(key)
+      onApply(next)
+    }
+    if (wait) timer.current = window.setTimeout(send, wait)
+    else send()
+  }
   const selects = grid.filters.filter((f) => f.kind === "select" && f.lookup)
   const lists = useQueries({ queries: selects.map((f) => lookupQuery(f.lookup ?? "")) })
-  // Lists, check boxes and dates apply at once; typed values apply with Enter or the Apply button.
-  const applyNow = (key: string, value: string) => {
-    const next = { ...draft, [key]: value }
-    setDraft(next)
-    onApply(next)
-  }
+  // A sort is not a filter, so clearing the filters keeps it.
+  const filtered = Object.entries(draft).some(([name, value]) => name !== "sort" && value.trim() !== "")
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        onApply(draft)
-      }}
-    >
+    <search>
       <FieldGroup className="flex-row flex-wrap items-end gap-3">
         {grid.filters.map((filter) => {
           const id = `filter-${grid.key}-${filter.key}`
@@ -124,7 +156,7 @@ function GridFilters({ grid, filters, onApply }: { grid: GridDefinition; filters
           if (filter.kind === "flag") {
             return (
               <Field key={filter.key} orientation="horizontal" className="h-8 w-auto">
-                <Checkbox id={id} checked={value === "1"} onCheckedChange={(checked) => applyNow(filter.key, checked ? "1" : "")} />
+                <Checkbox id={id} checked={value === "1"} onCheckedChange={(checked) => apply({ ...draft, [filter.key]: checked ? "1" : "" })} />
                 <FieldLabel htmlFor={id} className="font-normal">
                   {filter.label}
                 </FieldLabel>
@@ -136,7 +168,7 @@ function GridFilters({ grid, filters, onApply }: { grid: GridDefinition; filters
             const values = lists[selects.indexOf(filter)]?.data ?? []
             const items = [{ value: null, label: "Any" }, ...values.map((v) => ({ value: v.code, label: v.description }))]
             control = (
-              <Select items={items} value={value || null} onValueChange={(next) => applyNow(filter.key, (next as string | null) ?? "")}>
+              <Select items={items} value={value || null} onValueChange={(next) => apply({ ...draft, [filter.key]: (next as string | null) ?? "" })}>
                 <SelectTrigger id={id}>
                   <SelectValue />
                 </SelectTrigger>
@@ -152,7 +184,7 @@ function GridFilters({ grid, filters, onApply }: { grid: GridDefinition; filters
               </Select>
             )
           } else if (filter.kind === "date_from" || filter.kind === "date_to") {
-            control = <DatePicker id={id} value={value} onChange={(day) => applyNow(filter.key, day)} className="w-full" />
+            control = <DatePicker id={id} value={value} onChange={(day) => apply({ ...draft, [filter.key]: day })} className="w-full" />
           } else {
             control = (
               <Input
@@ -164,7 +196,10 @@ function GridFilters({ grid, filters, onApply }: { grid: GridDefinition; filters
                 maxLength={100}
                 placeholder={filter.kind === "text_prefix" ? "Starts with…" : ""}
                 value={value}
-                onChange={(event) => setDraft({ ...draft, [filter.key]: event.target.value })}
+                onChange={(event) => apply({ ...draft, [filter.key]: event.target.value }, TYPING_PAUSE_MS)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") apply(draft)
+                }}
               />
             )
           }
@@ -179,14 +214,11 @@ function GridFilters({ grid, filters, onApply }: { grid: GridDefinition; filters
             </Field>
           )
         })}
-        <div className="flex gap-2">
-          <Button type="submit">Apply filters</Button>
-          <Button type="button" variant="outline" onClick={() => onApply({})}>
-            Clear filters
-          </Button>
-        </div>
+        <Button variant="outline" disabled={!filtered} onClick={() => apply(draft.sort ? { sort: draft.sort } : {})}>
+          Clear filters
+        </Button>
       </FieldGroup>
-    </form>
+    </search>
   )
 }
 
@@ -200,7 +232,7 @@ interface TableProps {
   emptyText: string
 }
 
-function KeysetRows({ filters, ...table }: TableProps & { filters: Filters }) {
+function KeysetRows({ filters, onSort, ...table }: TableProps & { filters: Filters; onSort: (sort: string) => void }) {
   const { grid } = table
   const rows = useInfiniteQuery({ ...gridRowsQuery(grid.key, filters), placeholderData: keepPreviousData })
   const count = useQuery(gridCountQuery(grid.key, filters))
@@ -213,6 +245,8 @@ function KeysetRows({ filters, ...table }: TableProps & { filters: Filters }) {
   const pages = rows.data?.pages ?? []
   const all = pages.flatMap((page) => page.rows)
   const last = pages.at(-1)
+  // The header shows the sort asked for, or else the one the server used (the default, or the low-stock order).
+  const sort = filters.sort ?? pages[0]?.sort
   return (
     <GridFrame
       meta={<GridMeta loaded={all.length} count={count.data} mode="keyset paging, loads as you scroll" />}
@@ -234,7 +268,7 @@ function KeysetRows({ filters, ...table }: TableProps & { filters: Filters }) {
         ) : null
       }
     >
-      <GridTable {...table} rows={all} loading={rows.isPending} onNearEnd={loadMore} />
+      <GridTable {...table} rows={all} loading={rows.isPending} onNearEnd={loadMore} sort={sort} onSort={onSort} resetKey={filtersKey(filters)} />
     </GridFrame>
   )
 }
@@ -349,10 +383,26 @@ function GridTable({
   onRowSelect,
   isSelected,
   emptyText,
-}: TableProps & { rows: GridRow[]; loading: boolean; onNearEnd?: () => void }) {
+  sort,
+  onSort,
+  resetKey,
+}: TableProps & {
+  rows: GridRow[]
+  loading: boolean
+  onNearEnd?: () => void
+  sort?: string
+  onSort?: (sort: string) => void
+  resetKey?: string
+}) {
   const columns = grid.columns.filter((c) => c.kind !== "hidden")
+  const sortedBy = sort?.replace(/^-/, "")
+  const descending = sort?.startsWith("-") ?? false
   // The scroll box belongs to this component, so it is attached before the virtualizer first measures it.
   const scrollRef = useRef<HTMLDivElement>(null)
+  // New filters or a new sort start again from the first row.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [resetKey])
   // TanStack Virtual hands back functions the React Compiler cannot memoize. This project does not run
   // the compiler, and the table is meant to redraw as it scrolls, so the warning does not apply.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -381,8 +431,16 @@ function GridTable({
         <TableHeader className="sticky top-0 z-10 bg-card">
           <TableRow>
             {columns.map((column) => (
-              <TableHead key={column.key} className={cn(numeric(column) && "text-right")}>
-                {column.label}
+              <TableHead
+                key={column.key}
+                className={cn(numeric(column) && "text-right")}
+                aria-sort={sortedBy === column.key ? (descending ? "descending" : "ascending") : undefined}
+              >
+                {onSort && grid.sortable.includes(column.key) ? (
+                  <SortButton column={column} active={sortedBy === column.key} descending={descending} onSort={onSort} />
+                ) : (
+                  column.label
+                )}
               </TableHead>
             ))}
           </TableRow>
@@ -439,13 +497,33 @@ function numeric(column: GridColumn) {
   return column.kind === "money" || column.kind === "int"
 }
 
+// A sortable header. The first press sorts dates newest first and everything else from the lowest or
+// from A; pressing the sorted column again reverses it.
+function SortButton({ column, active, descending, onSort }: { column: GridColumn; active: boolean; descending: boolean; onSort: (sort: string) => void }) {
+  const next = active ? (descending ? column.key : `-${column.key}`) : column.kind === "datetime" ? `-${column.key}` : column.key
+  const Icon = !active ? CaretUpDownIcon : descending ? ArrowDownIcon : ArrowUpIcon
+  // Right-aligned headers put the arrow first, so the label lines up with the numbers below it.
+  const end = numeric(column)
+  return (
+    <Button variant="ghost" size="xs" className={cn("font-medium", end ? "-mr-2 flex-row-reverse" : "-ml-2")} onClick={() => onSort(next)}>
+      {column.label}
+      <Icon data-icon={end ? "inline-start" : "inline-end"} className={cn(!active && "text-muted-foreground")} />
+    </Button>
+  )
+}
+
 function Cell({ column, row, decoders }: { column: GridColumn; row: GridRow; decoders: Decoders }) {
   const value = row[column.key]
   if (value === null || value === undefined || value === "") return null
   switch (column.kind) {
     case "link":
+      // The row may open the record as well; the link keeps its own click, including opening a new tab.
       return (
-        <Link to={(column.link ?? "{}").replace("{}", encodeURIComponent(String(value)))} className="font-medium underline-offset-4 hover:underline">
+        <Link
+          to={(column.link ?? "{}").replace("{}", encodeURIComponent(String(value)))}
+          className="font-medium underline-offset-4 hover:underline"
+          onClick={(event) => event.stopPropagation()}
+        >
           {value}
         </Link>
       )

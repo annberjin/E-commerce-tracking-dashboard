@@ -9,6 +9,10 @@ the next page starts right after it, so page 1 and page 2,000 cost the same. Row
 separate request, cached briefly per filter. The audit grid is a search screen that users narrow to
 one record, so it uses numbered pages (OFFSET) with a depth cap, as the grid lecture recommends for
 shallow, page-numbered admin views.
+
+Users may sort by the columns a grid lists as sortable, either way. Every sort ends with the grid's
+unique key, so pages stay well defined, and a new sort starts a new cursor. The orders grid lists only
+columns with an index, so a page is still one index range scan; the small grids list more.
 """
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -34,13 +38,25 @@ class Filter:
 
 
 class Grid:
-    def __init__(self, key, title, source, columns, sort, filters, screens, scope=None, paging='keyset', page_size=50, flag_sorts=None):
+    def __init__(self, key, title, source, columns, sort, filters, screens, scope=None, paging='keyset', page_size=50, flag_sorts=None,
+                 sortable=()):
         self.key, self.title, self.source, self.columns, self.sort = key, title, source, columns, sort
         self.filters = {f.key: f for f in filters}
         self.screens, self.scope, self.paging, self.page_size = screens, scope, paging, page_size
         self.flag_sorts = flag_sorts or {}  # a flag filter that brings its own order, such as the low-stock list
+        self.sortable = sortable  # column keys a user may sort by; the default sort's last column is the unique key
 
-    def sort_for(self, args):
+    def sort_for(self, user, args):
+        """A sort the user chose (sort=key, or -key for descending), else a flag filter's own order, else the default."""
+        chosen = args.get('sort')
+        if chosen:
+            key = chosen.removeprefix('-')
+            column = next((c for c in self.columns if c.key == key), None)
+            if key not in self.sortable or (column.staff_only and user.is_customer):
+                raise GridError('This list cannot be sorted by ' + chosen + '.')
+            direction = 'DESC' if chosen.startswith('-') else 'ASC'
+            unique_sql, _, unique_key = self.sort[-1]
+            return [(column.sql, direction, key)] + ([(unique_sql, direction, unique_key)] if key != unique_key else [])
         for key, sort in self.flag_sorts.items():
             if args.get(key) == '1':
                 return sort
@@ -48,12 +64,14 @@ class Grid:
 
     def definition(self, user):
         staff = not user.is_customer
+        visible = [c for c in self.columns if staff or not c.staff_only]
         return {
             'key': self.key, 'title': self.title, 'paging': self.paging, 'page_size': self.page_size,
             'columns': [{'key': c.key, 'label': c.label, 'kind': 'hidden' if c.customer_hidden and not staff else c.kind, 'link': c.link}
-                        for c in self.columns if staff or not c.staff_only],
+                        for c in visible],
             'filters': [{'key': f.key, 'label': f.label, 'kind': f.kind, 'lookup': f.lookup}
                         for f in self.filters.values() if staff or not f.staff_only],
+            'sortable': [c.key for c in visible if c.key in self.sortable],
         }
 
     # Query building --------------------------------------------------------------------------------
@@ -66,7 +84,7 @@ class Grid:
                 clauses.append(clause)
                 params += values
         for key, raw in args.items():
-            if key in ('after', 'page', 'limit') or raw in (None, ''):
+            if key in ('after', 'page', 'limit', 'sort') or raw in (None, ''):
                 continue
             f = self.filters.get(key)
             if f is None or (f.staff_only and user.is_customer):
@@ -123,7 +141,7 @@ class Grid:
         """The statement and parameters of one page, as page() runs it (the Control page shows its plan)."""
         limit = _bounded(args.get('limit'), self.page_size, 200, 'Page size')
         clauses, params = self._where(user, args)
-        sort = self.sort_for(args)
+        sort = self.sort_for(user, args)
         order = ', '.join('%s %s' % (sql, direction) for sql, direction, _ in sort)
         if self.paging == 'keyset':
             after = args.get('after')
@@ -148,11 +166,14 @@ class Grid:
         has_more = len(rows) > limit
         rows = rows[:limit]
         if self.paging == 'keyset':
+            sort = self.sort_for(user, args)
             next_cursor = None
             if has_more and rows:
-                next_cursor = json.dumps([_jsonable(rows[-1][key]) for _, _, key in self.sort_for(args)])
+                next_cursor = json.dumps([_jsonable(rows[-1][key]) for _, _, key in sort])
+            # The sort in effect, as the browser would ask for it, so the right column header shows it.
+            _, direction, key = sort[0]
             return {'rows': [_row(r) for r in rows], 'next': next_cursor, 'has_more': has_more,
-                    'elapsed_ms': round(elapsed * 1000, 1)}
+                    'sort': ('-' if direction == 'DESC' else '') + key, 'elapsed_ms': round(elapsed * 1000, 1)}
         return {'rows': [_row(r) for r in rows], 'page': _bounded(args.get('page'), 1, 200, 'Page number'), 'has_more': has_more,
                 'elapsed_ms': round(elapsed * 1000, 1)}
 
@@ -274,7 +295,10 @@ GRIDS = {
          Filter('order_id', 'Order number', 'h.OrderID', 'int')],
         ('ORDERS', 'MY_ORDERS'),
         # Customers only ever see their own orders; the scope is added on the server, never sent by the browser.
-        scope=lambda user: ('h.CustomerID = %s', [user.account_id]) if user.is_customer else (None, [])),
+        scope=lambda user: ('h.CustomerID = %s', [user.account_id]) if user.is_customer else (None, []),
+        # Only indexed sorts (the primary key and ix_order_time). On the 120,000-order demo data, a page sorted by
+        # customer name took about a second and one sorted by value about 240 ms, against about 1 ms for these two.
+        sortable=('order_id', 'submitted_at')),
     'products': Grid(
         'products', 'Products',
         'Product p JOIN Inventory i ON i.ProductID=p.ProductID',
@@ -297,7 +321,9 @@ GRIDS = {
         ('PRODUCTS', 'LOW_STOCK', 'CATALOG'),
         scope=lambda user: ('p.IsActive = 1', []) if user.is_customer else (None, []),
         # RQ-02: the low-stock list shows the fewest units first, then by code. It is short, so no index is needed.
-        flag_sorts={'low_stock': [('i.AvailableQuantity', 'ASC', 'available'), ('p.ProductCode', 'ASC', 'code')]}),
+        flag_sorts={'low_stock': [('i.AvailableQuantity', 'ASC', 'available'), ('p.ProductCode', 'ASC', 'code')]},
+        # The catalogue is a few hundred rows, so any column can be sorted without an index.
+        sortable=('product_id', 'code', 'name', 'category', 'price', 'cost', 'available', 'threshold')),
     'accounts': Grid(
         'accounts', 'Accounts',
         'UserAccount u JOIN Role r ON r.RoleCode=u.RoleCode LEFT JOIN Customer c ON c.CustomerID=u.AccountID',
@@ -312,7 +338,7 @@ GRIDS = {
         [Filter('role', 'Role', 'u.RoleCode', 'select', 'ROLE'),
          Filter('login', 'Login starts with', 'u.LoginName', 'text_prefix'),
          Filter('inactive', 'Inactive only', 'u.IsActive=0', 'flag')],
-        ('ACCOUNTS',)),
+        ('ACCOUNTS',), sortable=('account_id', 'login', 'name', 'email', 'role')),
     'rejected': Grid(
         'rejected', 'Rejected operations',
         "RejectedOperation x LEFT JOIN UserAccount u ON u.AccountID=x.AccountID "
@@ -332,7 +358,7 @@ GRIDS = {
          Filter('error_code', 'Code starts with', 'x.ErrorCode', 'text_prefix'),
          Filter('from', 'From', 'x.OccurredAt', 'date_from'),
          Filter('to', 'To', 'x.OccurredAt', 'date_to')],
-        ('REJECTED_OPERATIONS',)),
+        ('REJECTED_OPERATIONS',), sortable=('rejection_id', 'occurred_at')),
     'audit': Grid(
         'audit', 'Audit trail',
         'v_audit_grid a LEFT JOIN UserAccount u ON u.AccountID=a.ChangedByAccountID',

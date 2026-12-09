@@ -77,10 +77,12 @@ export function gridPageQuery(key: string, filters: Filters, page: number) {
   })
 }
 
+// A new sort does not change the count, so it is left out and the count already shown stays.
 export function gridCountQuery(key: string, filters: Filters) {
+  const counted = Object.fromEntries(Object.entries(filters).filter(([name]) => name !== "sort"))
   return queryOptions({
-    queryKey: ["grid", key, "count", filters],
-    queryFn: () => get<GridCount>(`/api/grids/${key}/count`, filters),
+    queryKey: ["grid", key, "count", counted],
+    queryFn: () => get<GridCount>(`/api/grids/${key}/count`, counted),
   })
 }
 

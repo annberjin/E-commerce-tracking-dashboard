@@ -1,1 +1,0 @@
-import{n as e,r as t}from"./data-grid-C4Z0gKFc.js";import{c as n,n as r}from"./session--7U6N11w.js";import{t as i}from"./query-client-CDFoeaet.js";async function a({request:a}){return await r(a,`SCREEN:CATALOG`),await Promise.all([t(`products`,e(new URL(a.url).searchParams)),i.query(n(`ORDER_SUBMIT`))]),null}export{a as clientLoader};
