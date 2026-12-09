@@ -6,7 +6,8 @@ Database and web dashboard for managing e-commerce orders, inventory, shipments,
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Flask web application: dashboard, grids, metadata-driven forms, audit trail, and reports. |
+| `app/` | Flask application service: the JSON API behind every screen, sign-in, and the server-side checks on each page address. |
+| `web/` | Web interface: a React single-page application (source in `web/app/`, built files in `web/build/client/`). |
 | `build/` | Bash entry point, Python build helper, and configuration example. |
 | `database/` | Ordered SQL scripts, the history table generator, and the authoritative `manifest.txt`. |
 | `docs/` | [FRD](docs/FRD.md), [TDD](docs/TDD.md), [ERD explanation](docs/ERD.md), [warehouse ERD](docs/WarehouseERD.md), [midterm feedback responses](docs/MidtermFeedback.md), and diagram sources/exports. |
@@ -18,7 +19,7 @@ Database and web dashboard for managing e-commerce orders, inventory, shipments,
 
 ## Requirements
 
-Use Linux or Windows with WSL, Bash, Git, Python 3.12 or newer, and MySQL 8.4 server and clients (`mysql`, `mysqldump`). On Debian or Ubuntu, install MySQL 8.4 from MySQL's APT repository (the `mysql-apt-config` package, choosing `mysql-8.4-lts`), because the distributions' own MySQL packages are MariaDB or an older MySQL, which the build refuses; Python's `venv` module is in the `python3-venv` package there. If the MySQL root account can only sign in through `sudo mysql`, give it a password so the build can connect over TCP. The build account needs permission to create databases, objects, accounts, roles and grants, and to assign routine definers. Use a local development server with `innodb_flush_log_at_trx_commit=1` and `sync_binlog=1` when binary logging is enabled.
+Use Linux or Windows with WSL, Bash, Git, Python 3.12 or newer, and MySQL 8.4 server and clients (`mysql`, `mysqldump`). On Debian or Ubuntu, install MySQL 8.4 from MySQL's APT repository (the `mysql-apt-config` package, choosing `mysql-8.4-lts`), because the distributions' own MySQL packages are MariaDB or an older MySQL, which the build refuses; Python's `venv` module is in the `python3-venv` package there. If the MySQL root account can only sign in through `sudo mysql`, give it a password so the build can connect over TCP. The build account needs permission to create databases, objects, accounts, roles and grants, and to assign routine definers. Use a local development server with `innodb_flush_log_at_trx_commit=1` and `sync_binlog=1` when binary logging is enabled. Node.js 22.22 or newer is needed only to change the web interface; its built files are committed, so building the database and running the application need only Python.
 
 ```bash
 python3 -m venv .venv
@@ -90,6 +91,18 @@ python3 -m app
 ```
 
 It listens on port 5000 (`APP_PORT`). Sign in with the logins above; each role sees only its own screens. Administrators also have a Control page that shows the plans of the main queries, and checks that the database refuses direct table changes and actions a role may not take.
+
+The screens are a React single-page application in `web/`, written in TypeScript with React Router, shadcn/ui, and TanStack Query. The Flask application sends its built files from `web/build/client/` after the same sign-in and entitlement checks as the API, and every screen reads and changes data through the JSON API. The built files are committed with their source. After changing anything under `web/app/`, check and rebuild it, and commit the source and the build together:
+
+```bash
+cd web
+npm ci
+npm run typecheck
+npm run lint
+npm run build
+```
+
+While working on the interface, `npm run dev` serves it at http://localhost:5173 with live reloading and passes `/api` requests to the application on port 5000.
 
 ## Warehouse and reports
 

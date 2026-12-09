@@ -7,9 +7,9 @@
 | Project title | E-commerce Order Tracking Dashboard |
 | Prepared by | Bernardo Xie He & Henry Zhou |
 | Course | 01:198:437:01 |
-| Date | December 4, 2026 |
-| Version | 1.7 |
-| Requirements baseline | [FRD v1.9](FRD.md) |
+| Date | December 9, 2026 |
+| Version | 1.8 |
+| Requirements baseline | [FRD v1.10](FRD.md) |
 | Repository | https://github.com/annberjin/E-commerce-tracking-dashboard |
 
 ## 2. Design overview
@@ -22,8 +22,8 @@ One web application and one MySQL database manage accounts, products, inventory,
 | --- | --- | --- |
 | Database | MySQL 8.4 with InnoDB | Relational storage, transactions, constraints, and SQL objects. |
 | SQL tools | MySQL 8.4 `mysql` and `mysqldump` clients | Build, validation, backup, and restoration. |
-| Application | Python 3.12, Flask 3.1, MySQL Connector/Python | One backend serving HTML pages and JSON endpoints; parameterized SQL calls. |
-| Interface | HTML, CSS, and plain JavaScript modules | Dashboard, paged grids, forms generated from metadata, charts, and reports. |
+| Application | Python 3.12, Flask 3.1, MySQL Connector/Python | One backend serving the built interface and the JSON endpoints; parameterized SQL calls. |
+| Interface | React 19 single-page application in TypeScript: React Router 8 (SPA mode), shadcn/ui on Tailwind CSS, TanStack Query and TanStack Virtual, built with Vite | Dashboard, paged grids that draw only the rows in view, forms generated from metadata, charts, and reports. The built files are committed with the source in `web/`, so the server needs only Python. |
 | Authentication libraries | Werkzeug password helpers; database-issued sessions referenced from a signed Flask cookie; Flask-WTF | Password hashes, revocable sessions, and CSRF protection. |
 | Warehouse and reporting | DuckDB 2.0 (Python package, no server) | Columnar warehouse and reporting databases. |
 | Modeling | diagrams.net | Editable ERD and system design drawings. |
@@ -36,7 +36,7 @@ Use `utf8mb4`, strict SQL mode including `STRICT_TRANS_TABLES` and `ONLY_FULL_GR
 
 ## 4. Architecture and scope
 
-The browser calls one Flask application, which serves pages, checks authentication/permissions, and calls MySQL. MySQL stores business data, history, sessions, and the protected failure log. A separate sweep copies changes from MySQL into the DuckDB warehouse and reporting databases.
+The browser loads the single-page interface from one Flask application, which answers its JSON API, checks authentication/permissions, and calls MySQL. Before it sends the interface for a page address, Flask applies the same sign-in and entitlement checks as the API, so a typed address is refused and logged like a direct request. MySQL stores business data, history, sessions, and the protected failure log. A separate sweep copies changes from MySQL into the DuckDB warehouse and reporting databases.
 
 The system supports one retailer, one inventory location, USD prices, UTC event times, manually entered shipment information, and fictional demonstration data. Payments, carrier integration, returns, and refunds are outside scope.
 
@@ -54,8 +54,8 @@ All routes below use the authenticated session except sign-in. The database reso
 
 | Method and path | Access | Input and result |
 | --- | --- | --- |
-| `POST /login`; `POST /logout` | Sign-in; signed-in user | Verify the password hash, then open a database session; sign-out closes it. |
-| `GET /api/me` | Signed-in user | The person, role, and entitlements resolved by the database. |
+| `GET /api/csrf`; `POST /api/login`; `POST /api/logout` | Anyone; anyone; signed-in user | The CSRF token for a browser that is not signed in yet. Sign-in verifies the password hash, opens a database session, and answers with the new session's CSRF token and the role's first screen; sign-out closes the session. |
+| `GET /api/me` | Signed-in user | The person, role, entitlements, and menu resolved by the database, with the session's CSRF token. |
 | `GET /api/indicators/{name}`; `GET /api/forms/{code}` | Signed-in user | One generic endpoint for every coded list (from `v_lookup`); the fields and rules of a form (from `FormField`). |
 | `GET /api/grids/{key}`, `/rows`, `/count` | The grid's screens | Grid definition (columns and allowed filters for the role); one page of rows (keyset cursor, or page number for the audit grid); the count for the same filters, cached briefly. Grids: orders, products, accounts, audit, rejected. |
 | `GET /api/dashboard` | Staff/Administrator | RQ-05 for one UTC day. |
@@ -80,7 +80,7 @@ Successful reads and replays return 200; new records return 201. Invalid input r
 | `WorkflowTransition` | The action buttons on an order, their labels, the form each opens, and which role may take which action from which status. | Backend (offers only allowed actions), `sp_order_action`, and the status guard trigger. |
 | `RoleEntitlement` | The menu, every page and endpoint, and every procedure. | Backend and `sp_begin_operation` inside each procedure. |
 
-A row inserted into these tables takes effect on the next page load, with no code change or restart.
+A row inserted into these tables takes effect with no code change or restart: the interface reads each list again when a screen opens, reusing an answer for at most 30 seconds.
 
 ## 5. Entity-relationship design
 
@@ -539,7 +539,7 @@ The line aggregation occurs before any join to audit history, so multiple lines 
 
 The validation query for missing required children uses `NOT EXISTS`, such as finding an OrderHeader with no OrderLine.
 
-Grids are whitelists in `app/grids.py`: the server builds the WHERE clause only from the filters a grid defines, binds every value, and matches text prefixes literally. Scrolling grids use keyset paging: the next page starts after the sort key of the last row the browser holds, so page 2,000 costs the same as page 1 (1.5 ms against 211 ms with OFFSET). The audit grid is a search screen with numbered pages and a depth cap. Counts are a separate request, cached for 30 seconds.
+Grids are whitelists in `app/grids.py`: the server builds the WHERE clause only from the filters a grid defines, binds every value, and matches text prefixes literally. Scrolling grids use keyset paging: the next page starts after the sort key of the last row the browser holds, so page 2,000 costs the same as page 1 (1.5 ms against 211 ms with OFFSET). The audit grid is a search screen with numbered pages and a depth cap. Counts are a separate request, cached for 30 seconds. The browser keeps the rows it has loaded but draws only those in view, so a long scroll stays as light as the first screen, and it asks for the next page before the last loaded row comes into view.
 
 ### 11.1 Performance and growth
 
@@ -586,7 +586,7 @@ Application CUSTOMER/STAFF/ADMINISTRATOR roles are stored in UserAccount. The ba
 
 Use Werkzeug salted `scrypt` hashes; never return or audit PasswordHash. The database issues the session and stores only a hash of its token; the signed Flask cookie holds the token. Rotate on sign-in, close the database session on sign-out or deactivation, and recheck account activity/role on protected requests. Old signed-out cookies must fail.
 
-Use HttpOnly/SameSite=Lax cookies, Secure for HTTPS, Flask-WTF CSRFProtect for modifying requests, a strict Content Security Policy, output escaping, bound SQL parameters, and input length/range/precision/field validation. Use HTTPS and verified MySQL TLS for non-local connections. Restrict credentials, session files, logs, keys, and backups. Use fictional data; logs exclude passwords/hashes, cookies/tokens, connection strings, and full addresses.
+Use HttpOnly/SameSite=Lax cookies, Secure for HTTPS, Flask-WTF CSRFProtect for modifying requests, a strict Content Security Policy (no inline styles, and only the interface's own inline scripts, allowed by their hashes), output escaping, bound SQL parameters, and input length/range/precision/field validation. Use HTTPS and verified MySQL TLS for non-local connections. Restrict credentials, session files, logs, keys, and backups. Use fictional data; logs exclude passwords/hashes, cookies/tokens, connection strings, and full addresses.
 
 ### 12.3 Backup and recovery
 
@@ -736,7 +736,7 @@ Results for version 1.7 are in `docs/evidence/test-results.txt`: a fresh build o
 | FR-15 | v_audit_grid, history tables, UserAccount, RQ-04 | Administrator-only history, filters, and record as of a time. | T-31, T-49, T-77. |
 | FR-16 | v_order_value, v_shipped_order_value, RQ-03 | One order value before monthly aggregation. | T-41, T-42. |
 | FR-17 | v_low_stock, RQ-02 | Active products at/below threshold. | T-40, T-42. |
-| FR-18 | Flask routes, page forms/reports | Section 4; consistent safe API/UI results. | T-07, T-08, T-30, T-46, T-51. |
+| FR-18 | Flask JSON API and page checks, React screens (`web/app/routes/`) | Section 4; consistent safe API/UI results. | T-07, T-08, T-30, T-46, T-51. |
 | FR-19, FR-20 | InnoDB durability, locks, saved references/history | Crash recovery; availability and uncertain-result handling. | T-32, T-43, T-44. |
 | FR-21 | Backup/restore process and grants | Section 12.3; separate protected copy and verification. | T-45. |
 | FR-22 | Dashboard endpoint, orders grid | RQ-05; figures link to filtered grids. | T-78; dashboard screenshots. |
@@ -764,5 +764,6 @@ The final demonstration uses the same test IDs. The executed results, build log,
 | 1.5 | November 27, 2026 | Control page with database checks (Section 4.2, FR-29): query plans, refused direct writes, and a refused workflow action; SHOW VIEW on the audit views (Section 12.1); tests T-91 to T-93. Architecture and wireframes redrawn from the part one drawing (Section 4.1). |
 | 1.6 | December 2, 2026 | The remaining planned tests are automated (T-06, T-16, T-21, T-38, T-40, T-43, T-47), and T-25 now checks that the dispatch time comes from the database clock. The low-stock list is sorted as RQ-02 says, and a connection lost in the middle of a change now answers `unconfirmed`, as Section 12.4 describes. |
 | 1.7 | December 4, 2026 | An upgrade in place: test T-94 and a demo step add a column to a populated database, and the history table generator brings its history table along (Section 9.5). Orders to a country without a state list are accepted, and malformed grid requests are refused with 400. Corrections to the relational schema, the audited metadata tables, the RQ-01 timeline, the error-class exceptions (Section 12.4), and the traceability matrix. |
+| 1.8 | December 9, 2026 | The interface is rebuilt as a React single-page application (Sections 3, 4, 4.2, 4.3, 11, and 12.2): Flask sends its built files after the same page checks, sign-in and sign-out are JSON requests, and grids draw only the rows in view. The tests are the same; the application tests sign in through the JSON API. |
 
 Responses to the professor's midterm questions are in [MidtermFeedback.md](MidtermFeedback.md).

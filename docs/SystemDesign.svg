@@ -3,13 +3,13 @@
 <text x="750" y="40.9" font-size="24" xml:space="preserve" text-anchor="middle" font-weight="bold">E-commerce Order Tracking Dashboard</text>
 <text x="50" y="92.5" font-size="20" xml:space="preserve" font-weight="bold">Architecture and data flow</text>
 <rect x="40" y="155" width="330" height="130" fill="#ffffff" stroke="#000000"/>
-<text x="205" y="214.6" font-size="16" xml:space="preserve" text-anchor="middle">Browser</text>
+<text x="205" y="214.6" font-size="16" xml:space="preserve" text-anchor="middle">Browser: React interface</text>
 <text x="205" y="233.6" font-size="16" xml:space="preserve" text-anchor="middle">Customer / Staff / Administrator</text>
 <rect x="570" y="155" width="360" height="130" fill="#ffffff" stroke="#000000"/>
 <text x="750" y="195.6" font-size="16" xml:space="preserve" text-anchor="middle">Flask application</text>
-<text x="750" y="214.6" font-size="16" xml:space="preserve" text-anchor="middle">Authentication and authorization</text>
-<text x="750" y="233.6" font-size="16" xml:space="preserve" text-anchor="middle">Dashboard, grids, metadata-driven forms</text>
-<text x="750" y="252.6" font-size="16" xml:space="preserve" text-anchor="middle">API handlers, audit trail, and reports</text>
+<text x="750" y="214.6" font-size="16" xml:space="preserve" text-anchor="middle">Sign-in, authorization, page checks</text>
+<text x="750" y="233.6" font-size="16" xml:space="preserve" text-anchor="middle">JSON API: grids, metadata-driven forms</text>
+<text x="750" y="252.6" font-size="16" xml:space="preserve" text-anchor="middle">Workflow, audit trail, and reports</text>
 <rect x="1130" y="155" width="330" height="130" fill="#ffffff" stroke="#000000"/>
 <text x="1295" y="195.6" font-size="16" xml:space="preserve" text-anchor="middle">MySQL database</text>
 <text x="1295" y="214.6" font-size="16" xml:space="preserve" text-anchor="middle">Tables, views, procedures, triggers</text>
