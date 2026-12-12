@@ -1,0 +1,38 @@
+Data generation for database ecommerce_demo
+Run cd332ca3-67c9-4a70-bcf5-95fa875db7d3 at 2026-12-04 21:43:12 UTC, seed 437
+Business dates from 2025-06-04 to 2026-12-04 21:43
+
+Rows loaded (each also written to its history table by the capture triggers):
+  UserAccount                     2000 rows      0.2 s       9494 rows/s
+  Customer                        2000 rows      0.1 s      15807 rows/s
+  Product                          240 rows      0.0 s      13906 rows/s
+  StockAdjustment                 3244 rows      0.1 s      25646 rows/s
+  Inventory                        240 rows      0.0 s      22506 rows/s
+  OrderHeader                   120000 rows     10.7 s      11177 rows/s
+  OrderLine                     199710 rows     10.6 s      18886 rows/s
+  Shipment                      112116 rows     39.2 s       2857 rows/s
+  ANALYZE TABLE statistics          13 rows      0.1 s        112 rows/s
+  total                         439550 rows     61.0 s
+
+Table sizes after the load:
+  UserAccount                  2005
+  Customer                     2002
+  Product                       243
+  StockAdjustment              3247
+  OrderHeader                120002
+  OrderLine                  199713
+  Shipment                   112118
+  OrderHeaderHistory         232122
+  OrderLineHistory           199713
+  ShipmentHistory            112118
+  InventoryHistory              249
+  ProductHistory                243
+
+Orders by status: CANCELLED 7201, PENDING 140, READY_TO_SHIP 543, SHIPPED 112118
+Products at or below their low-stock threshold: 8
+
+Invariant checks (all must be 0):
+  orders without lines                     0
+  shipment and status disagree             0
+  stock not reconciled                     0
+  orders without an open history version   0
